@@ -19,10 +19,9 @@ You should see a Python 3 version. If Windows says `py` is not recognized, reins
 
 ### 2. Download MiniOS 3
 
-1. Visit the [MiniOS.3 repository](https://github.com/akakww147-design/MiniOS.3).
-2. Select **Code → Download ZIP**.
-3. When the download finishes, right-click the ZIP and choose **Extract All**.
-4. Open the extracted `MiniOS.3` folder. Keep the program files together in this folder.
+1. [Click here to download the MiniOS 3 ZIP directly](https://github.com/akakww147-design/MiniOS.3/archive/refs/heads/main.zip).
+2. When the download finishes, right-click the ZIP and choose **Extract All**.
+3. Open the extracted `MiniOS.3` folder. Keep the program files together in this folder.
 
 ### 3. Start MiniOS
 
