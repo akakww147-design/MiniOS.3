@@ -3,11 +3,13 @@
 
 This app uses only Python's standard library. Its commands operate on an
 in-memory virtual filesystem; they do not execute Windows shell commands or
-modify files on the host computer.
+modify files on the host computer. Power commands affect only the simulator,
+never the real Windows PC.
 """
 
 from __future__ import annotations
 
+import platform
 import shlex
 import tkinter as tk
 from datetime import datetime
@@ -15,7 +17,7 @@ from tkinter import scrolledtext, ttk
 
 
 APP_NAME = "MiniOS 3 — Siesta"
-VERSION = "3.0"
+VERSION = "3.1"
 
 
 class MiniOSApp:
@@ -27,6 +29,7 @@ class MiniOSApp:
         self.root.geometry("820x540")
         self.root.minsize(620, 400)
         self.root.configure(bg="#101820")
+        self.started_at = datetime.now()
 
         self.cwd = "/"
         self.directories = {"/", "/home", "/home/guest", "/documents"}
@@ -44,7 +47,7 @@ class MiniOSApp:
         self.history_index = 0
 
         self._build_ui()
-        self._write("MiniOS 3 — Siesta [Version 3.0]")
+        self._write("MiniOS 3 — Siesta [Version 3.1]")
         self._write("A lightweight command-prompt OS simulator.")
         self._write('Type "help" to see available commands.')
         self._write("")
@@ -98,7 +101,7 @@ class MiniOSApp:
 
         footer = ttk.Frame(self.root, style="Toolbar.TFrame", padding=(12, 7))
         footer.pack(fill="x", side="bottom")
-        ttk.Label(footer, text="In-memory simulator · No Windows commands are run", style="Status.TLabel").pack(side="left")
+        ttk.Label(footer, text="Simulator only · Real Windows PC is never powered off", style="Status.TLabel").pack(side="left")
         ttk.Button(footer, text="Clear", command=self._clear).pack(side="right")
         ttk.Button(footer, text="Help", command=lambda: self._execute("help")).pack(side="right", padx=(0, 7))
 
@@ -201,7 +204,17 @@ class MiniOSApp:
         elif command in ("date", "time"):
             fmt = "%Y-%m-%d" if command == "date" else "%H:%M:%S"
             self._write(datetime.now().strftime(fmt))
-        elif command in ("pwd",):
+        elif command == "uptime":
+            elapsed = int((datetime.now() - self.started_at).total_seconds())
+            hours, remainder = divmod(elapsed, 3600)
+            minutes, seconds = divmod(remainder, 60)
+            self._write(f"Siesta has been running for {hours}h {minutes}m {seconds}s.")
+        elif command == "sysinfo":
+            self._write(f"System: {platform.system()} {platform.release()} (host OS)")
+            self._write(f"Python: {platform.python_version()}")
+            self._write(f"Simulator: {APP_NAME} [Version {VERSION}]")
+            self._write("Storage: virtual in-memory filesystem")
+        elif command == "pwd":
             self._write(self.cwd)
         elif command in ("ls", "dir"):
             self._list_directory()
@@ -217,8 +230,12 @@ class MiniOSApp:
             self._write_file(args)
         elif command in ("rm", "del"):
             self._remove_file(args)
-        elif command in ("exit", "shutdown"):
-            self._write("Closing MiniOS. Windows will remain running.", "muted")
+        elif command == "sleep":
+            self._sleep_simulator(args)
+        elif command == "restart":
+            self._restart_simulator(args)
+        elif command in ("poweroff", "exit", "shutdown"):
+            self._write("Powering off Siesta. Windows will remain running.", "muted")
             self.root.after(350, self.root.destroy)
         else:
             self._write(f"{command}: command not found. Type help for available commands.", "error")
@@ -230,6 +247,8 @@ class MiniOSApp:
         self._write("  about, version       Show information about MiniOS")
         self._write("  echo <text>          Print text")
         self._write("  date, time           Show the current date or time")
+        self._write("  uptime               Show how long Siesta has been open")
+        self._write("  sysinfo              Show host OS and simulator details")
         self._write("  pwd                  Show the current virtual directory")
         self._write("  ls                   List virtual files and folders (also: dir)")
         self._write("  cd <folder>          Change virtual directory; use cd .. to go up")
@@ -238,10 +257,47 @@ class MiniOSApp:
         self._write('  write <file> "text"  Create or replace a virtual text file')
         self._write("  cat <file>           Display a virtual text file")
         self._write("  rm <file>            Delete a virtual file (also: del)")
-        self._write("  exit, shutdown       Close MiniOS")
+        self._write("  sleep                Minimize Siesta; type wake in this window to resume")
+        self._write("  restart              Restart the simulator and reset virtual files")
+        self._write("  poweroff             Close Siesta only; does not shut down Windows")
+        self._write("  exit, shutdown       Close Siesta (same as poweroff)")
         self._write("")
-        self._write("Example: write notes.txt \"Hello from Siesta\"")
-        self._write("Virtual files are kept in memory and reset when the app closes.", "muted")
+        self._write('Example: write notes.txt "Hello from Siesta"')
+        self._write("Virtual files reset when Siesta restarts or closes.", "muted")
+
+    def _sleep_simulator(self, args: list[str]) -> None:
+        if args:
+            self._write("usage: sleep", "error")
+            return
+        self._write("Siesta is minimized. Restore its window and type wake to resume.", "muted")
+        self.root.after(350, self.root.iconify)
+
+    def _restart_simulator(self, args: list[str]) -> None:
+        if args:
+            self._write("usage: restart", "error")
+            return
+        self._write("Restarting the Siesta simulator; virtual files will reset.", "muted")
+        self.root.after(350, self._reset_simulator)
+
+    def _reset_simulator(self) -> None:
+        self.cwd = "/"
+        self.directories = {"/", "/home", "/home/guest", "/documents"}
+        self.files = {
+            "/home/guest/welcome.txt": (
+                "Welcome to MiniOS 3 — Siesta!\n"
+                "This is a simulated computer. Type help to see commands.\n"
+            ),
+            "/documents/readme.txt": (
+                "Files and folders created here live in memory and reset "
+                "when MiniOS closes.\n"
+            ),
+        }
+        self.started_at = datetime.now()
+        self._clear()
+        self._write("MiniOS 3 — Siesta restarted [Version 3.1]")
+        self._write('Type "help" to see available commands.')
+        self._write("")
+        self.command_entry.focus_set()
 
     def _list_directory(self) -> None:
         entries: dict[str, bool] = {}
