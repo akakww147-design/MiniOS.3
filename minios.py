@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
-"""MiniOS 3 — Siesta: a small, safe command-prompt OS simulator for Windows.
-
-This app uses only Python's standard library. Its commands operate on an
-in-memory virtual filesystem; they do not execute Windows shell commands or
-modify files on the host computer. Power commands affect only the simulator,
-never the real Windows PC.
-"""
+"""MiniOS 3 — Siesta: a small command-prompt OS simulator for Windows."""
 
 from __future__ import annotations
 
+import os
 import platform
 import shlex
+import subprocess
 import tkinter as tk
 from datetime import datetime
 from tkinter import scrolledtext, ttk
 
 
 APP_NAME = "MiniOS 3 — Siesta"
-VERSION = "3.1"
+VERSION = "3.2"
 
 
 class MiniOSApp:
@@ -47,7 +43,7 @@ class MiniOSApp:
         self.history_index = 0
 
         self._build_ui()
-        self._write("MiniOS 3 — Siesta [Version 3.1]")
+        self._write("MiniOS 3 — Siesta [Version 3.2]")
         self._write("A lightweight command-prompt OS simulator.")
         self._write('Type "help" to see available commands.')
         self._write("")
@@ -101,7 +97,7 @@ class MiniOSApp:
 
         footer = ttk.Frame(self.root, style="Toolbar.TFrame", padding=(12, 7))
         footer.pack(fill="x", side="bottom")
-        ttk.Label(footer, text="Simulator only · Real Windows PC is never powered off", style="Status.TLabel").pack(side="left")
+        ttk.Label(footer, text="Siesta 3.2 · shutdown affects Windows", style="Status.TLabel").pack(side="left")
         ttk.Button(footer, text="Clear", command=self._clear).pack(side="right")
         ttk.Button(footer, text="Help", command=lambda: self._execute("help")).pack(side="right", padx=(0, 7))
 
@@ -234,9 +230,13 @@ class MiniOSApp:
             self._sleep_simulator(args)
         elif command == "restart":
             self._restart_simulator(args)
-        elif command in ("poweroff", "exit", "shutdown"):
-            self._write("Powering off Siesta. Windows will remain running.", "muted")
-            self.root.after(350, self.root.destroy)
+        elif command == "exit":
+            self._exit_siesta()
+        elif command == "shutdown":
+            self._shutdown_windows(args)
+        elif command == "wake":
+            self.root.deiconify()
+            self._write("Siesta is awake.", "muted")
         else:
             self._write(f"{command}: command not found. Type help for available commands.", "error")
 
@@ -257,19 +257,43 @@ class MiniOSApp:
         self._write('  write <file> "text"  Create or replace a virtual text file')
         self._write("  cat <file>           Display a virtual text file")
         self._write("  rm <file>            Delete a virtual file (also: del)")
-        self._write("  sleep                Minimize Siesta; type wake in this window to resume")
-        self._write("  restart              Restart the simulator and reset virtual files")
-        self._write("  poweroff             Close Siesta only; does not shut down Windows")
-        self._write("  exit, shutdown       Close Siesta (same as poweroff)")
+        self._write("  sleep                Minimize Siesta")
+        self._write("  wake                 Restore Siesta after sleep")
+        self._write("  restart              Restart the simulator")
+        self._write("  exit                 Close Siesta; Windows stays running")
+        self._write("  shutdown -y          Shut down Windows (explicit confirmation)")
         self._write("")
         self._write('Example: write notes.txt "Hello from Siesta"')
-        self._write("Virtual files reset when Siesta restarts or closes.", "muted")
+        self._write("shutdown affects the real Windows PC.", "muted")
+
+    def _exit_siesta(self) -> None:
+        self._write("Closing Siesta. Windows will remain running.", "muted")
+        self.root.after(350, self.root.destroy)
+
+    def _shutdown_windows(self, args: list[str]) -> None:
+        if args != ["-y"]:
+            self._write("WARNING: shutdown will power off the real Windows PC.", "error")
+            self._write("Save your work, then run: shutdown -y", "muted")
+            return
+        if platform.system() != "Windows" or os.name != "nt":
+            self._write("shutdown -y is only available on Windows.", "error")
+            return
+
+        self._write("Shutting down Windows in 10 seconds. Save your work now.", "error")
+        try:
+            subprocess.run(
+                ["shutdown.exe", "/s", "/t", "10", "/d", "p:0:0"],
+                check=False,
+                creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            self._write(f"Unable to start Windows shutdown: {exc}", "error")
 
     def _sleep_simulator(self, args: list[str]) -> None:
         if args:
             self._write("usage: sleep", "error")
             return
-        self._write("Siesta is minimized. Restore its window and type wake to resume.", "muted")
+        self._write("Siesta is minimized. Restore it and type wake to resume.", "muted")
         self.root.after(350, self.root.iconify)
 
     def _restart_simulator(self, args: list[str]) -> None:
@@ -294,7 +318,7 @@ class MiniOSApp:
         }
         self.started_at = datetime.now()
         self._clear()
-        self._write("MiniOS 3 — Siesta restarted [Version 3.1]")
+        self._write("MiniOS 3 — Siesta restarted [Version 3.2]")
         self._write('Type "help" to see available commands.')
         self._write("")
         self.command_entry.focus_set()
